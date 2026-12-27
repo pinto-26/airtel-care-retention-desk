@@ -1,329 +1,787 @@
-Airtel care and Retension desk
+﻿# Airtel Care and Retention Desk
 
-Project Overview
-The project is a data driven churn prediction system and customer care assistant .
-It aims to identify the subscribers who are more likely to leave(churn) and understand the factors related to it and support customers care team with reliable information.
+## Project Overview
 
-Project Objectives
-1. Ingest and process support tickets
-2. Audit the given data
-3. Analyse usage pattern
-4. Build and evaluate the churn model
-5. Knowledge grounded customer care assitant
-6. Intergate the components in a interactive application
+Airtel Care and Retention Desk is a data-driven customer-care and retention project built using synthetic telecom data.
 
-Technology used
-1. Python
-2. Pandas
-3. Numpy
-4. Git
+The project follows a telecom customer-support workflow, starting with raw data ingestion and cleaning, then moving through database design, SQL analysis, statistical experiments, churn prediction, and finally a customer-care assistant with ticket prioritisation.
 
+The main idea is to use data to understand customer behaviour, identify subscribers who may be at risk of churning, and help support teams decide which tickets need attention first.
 
-Audit finding
-1. Duplicate records
-   It could give certain customers influence during model training
-2. Missing values
-   Reduce the reliabiltiy of the features used for the model
-3. Billing inconsistencies
-    Distort the relationship between monthly charges and customer charges
+All the data used in this project is synthetic. It does not contain real Airtel customer records or represent Airtel's actual internal policies.
 
-Imputation experiment
-We compared three strategies for handling the missing monthly charges
-1. Global mean
-2. Global median
-3. Plan median
+## Project Objectives
 
-Selected strategy
-Plan median
-It produced the lowest Mean Absolute Error(47.50)
+- Generate and work with realistic synthetic telecom data.
+- Audit, clean, and validate raw datasets.
+- Build a relational database and perform SQL analysis.
+- Compare SQL results with Pandas and DuckDB.
+- Apply statistical methods to understand customer-support data.
+- Build and evaluate machine-learning models for churn prediction.
+- Experiment with information extraction and retrieval-augmented generation.
+- Add input validation, rate limiting, and ticket-prioritisation logic.
+- Compare different approaches using measured results rather than assumptions.
 
-Cost of choosing the wrong strategy
-Increases the Mean Absolute Error for global mean or global median
+## Technology Stack
 
-When Could Another Strategy Be Better
-Global median is prefered when plan information is missing ,unavaialable or unreliable.
+- Python
+- Pandas, NumPy
+- SQLite
+- DuckDB
+- Matplotlib, Seaborn, Streamlit
+- Scikit-learn
+- Pytest
+- JSON, CSV, SHA256
 
 
+### Generate the data and run the project
 
-Part A: Data Cleaning and Preparation
+```powershell
+python generate_data.py
 
-1. Data Cleaning
+python part_a_ingest.py
+python schema_check.py
+python part_a_clean.py
+python part_a_imputation.py
+python part_a_clean_related.py
+python schema_check.py
 
-The raw datasets were checked for duplicate records, missing values, invalid entries and inconsistencies.
+python build_db.py
+python run_queries.py
+python part_b_reconcile.py
 
-Some of the main cleaning steps included:
+python part_c_stats.py
+python part_d_model.py
 
-Removing exact and duplicate-key records.
-Handling missing values.
-Checking invalid tenure and monthly charge values.
-Validating subscriber and plan IDs.
-Checking billing inconsistencies.
- Removing or separating records that could not be reliably cleaned.
-
-### 2. Cleaning Results
-
-Dataset | Original rows | Final rows |
-Subscribers | 2,450 | 2,388 |
-Support tickets | 3,582 | 3,568 |
-Monthly usage | 14,400 | 14,328 |
-
-The cleaning process helped make the datasets more consistent before moving on to database operations and analysis.
+python part_e_extract.py
+python rag.py
+python part_e_guards.py
+python part_e_queue.py
+```
 
 
 
-## Part B: Database and SQL Analysis
+# Part A: Data Cleaning and Preparation
 
-### 1. Database Creation
+## 1. Data Audit
 
-The cleaned datasets were loaded into an SQLite database.
+The raw subscriber dataset initially contained 2,450 records. Before cleaning, I performed an audit to understand the quality of the data and identify issues that could affect the analysis.
+
+The audit identified the following problems:
+- Exact duplicate records - 30
+- Additional duplicate-key rows - 20
+- Missing tenure values - 90
+- Missing monthly charge values - 60
+- Missing support-call values - 25
+- Missing plan IDs - 5
+- Tenure values outside the expected range - 6
+- Non-positive monthly charges - 8
+- Billing-total mismatches - 90
+- Unparseable signup dates - 18
+- Unknown plan IDs - 7
+
+There were also inconsistent categories in the raw data.
+- Distinct contract values - 13
+- Distinct city values - 32
+
+The audit helped identify which records could be corrected and which ones needed to be rejected.
+
+## 2. Cleaning and Validation
+
+I used a set of validation and cleaning steps to make the data consistent.
+
+The process included:
+- Removing exact duplicates.
+- Handling duplicate subscriber keys.
+- Checking missing values.
+- Validating tenure and monthly charges.
+- Checking plan IDs against the available plans.
+- Parsing signup dates.
+- Checking billing totals.
+- Standardising categorical values.
+- Validating related datasets such as tickets and monthly usage.
+
+I also kept the cleaning process deterministic so that running it again with the same input produces the same output.
+
+## 3. Imputation Experiment
+
+For missing monthly charges, I compared three imputation approaches using Mean Absolute Error (MAE).
+
+The results were:
+- Global mean - INR 216.14
+- Global median - INR 214.20
+- Plan median - INR 47.50
+
+Plan median performed best because monthly charges are closely related to the subscriber's plan. Using one overall value for every subscriber would ignore those differences.
+
+I selected plan median as the primary imputation method. When the plan information was missing or invalid, the global median was used as a fallback.
+
+## 4. Cleaning Results
+
+After cleaning and validation, the final datasets contained:
+- Subscribers - 2,388
+- Tickets - 3,568
+- Monthly usage records - 14,328
+
+The cleaning process removed 50 duplicate subscriber records.
+
+The following records were rejected during validation:
+- Subscribers - 12
+- Tickets - 14
+- Monthly usage records - 72
+
+The rejected records were kept separate from the cleaned datasets rather than being silently included in the final output.
+
+## 5. Reproducibility
+
+The SHA256 hash from both runs was identical:
+`6d8c14e4acd74d1ff3cc76b592071ea17bd63922371abcd73bb19363ba4cbd3d`
+
+This confirmed that the cleaning output was reproducible for the same input data.
+
+---
+
+# Part B: Database Design and SQL Analysis
+
+## 6. Database Design
+
+I used SQLite to build a relational database for the telecom datasets.
 
 The database contains the following tables:
+- Plans - 8 rows
+- Subscribers - 2,388 rows
+- Agents - 30 rows
+- Tickets - 3,568 rows
+- Monthly usage - 14,328 rows
 
-- Subscribers
-- Plans
-- Agents
-- Support tickets
-- Monthly usage
+The tables are connected through primary and foreign keys so that subscriber, plan, agent, ticket, and usage information can be queried together.
 
-Primary keys, foreign keys, unique constraints and NOT NULL constraints were used to maintain data consistency.
+## 7. Schema Design and Constraints
 
-### 2. SQL Queries
+The database schema uses primary keys to uniquely identify records and foreign keys to maintain relationships between tables.
+I also added constraints and validation checks to reduce the chance of invalid records entering the database.
+The schema was checked after the data-loading and cleaning stages to make sure the tables and relationships were valid.
 
-SQL queries were written to explore the data and answer questions related to subscribers, plans, support tickets and usage.
+## 8. SQL Query Implementation
 
-The queries covered:
+I implemented the required SQL queries, Q01 to Q09, to answer questions about subscribers, plans, usage, support tickets, and customer behaviour.
 
-- Filtering
-- Grouping
-- Joins
-- Set operations
-- Ranking
-- Feature extraction
+The queries cover tasks such as:
+- Summarising subscriber information.
+- Comparing plan-level data.
+- Analysing customer usage.
+- Looking at ticket and agent performance.
+- Identifying patterns in customer-support activity.
 
-A subscriber feature table was also created for the machine learning stage. It contains information such as contract type, tenure, monthly charges, support activity, usage changes and churn status.
+The queries were executed using SQLite, and their outputs were saved for later comparison.
 
-### 3. Query Validation
+## 9. SQL, Pandas and DuckDB Reconciliation
 
-The SQL results were compared with equivalent Pandas and DuckDB results for selected queries.
+To check whether the SQL queries were returning the expected results, I compared selected queries against equivalent Pandas and DuckDB implementations.
 
-The outputs matched across the tested queries. This helped check that the queries were producing consistent results.
+The reconciliation results were:
+- Q02 Pandas - 7/7 rows matched
+- Q03 Pandas - 8/8 rows matched
+- Q05 Pandas - 1/1 rows matched
+- Q07 Pandas - 24/24 rows matched
+- Q08 Pandas - 2,388/2,388 rows matched
+- Q07 DuckDB - 24/24 rows matched
 
-### 4. Query Performance
+All six reconciliation checks passed.
 
-SQLite, Pandas and DuckDB were compared using selected analytical queries.
+## 10. Query Performance Comparison
 
-DuckDB performed better on the larger feature extraction query in this small benchmark. It was selected for analytical workloads.
+I also compared the execution time of SQLite, Pandas, and DuckDB for Q07 and Q08.
 
-This does not prove that it will always be faster for every dataset or query.
+**Q07:**
+- SQLite - 0.009819 seconds
+- Pandas - 0.010861 seconds
+- DuckDB - 0.010052 seconds
+
+SQLite was the fastest for Q07.
+
+**Q08:**
+- SQLite - 0.033222 seconds
+- Pandas - 0.048145 seconds
+- DuckDB - 0.012102 seconds
+
+DuckDB was the fastest for Q08. It was approximately 2.75 times faster than SQLite and 3.98 times faster than Pandas for this query.
+
+The results show that the fastest engine depends on the query. SQLite performed well on Q07, while DuckDB handled Q08 more efficiently.
+---
+
+# Part C: Statistical Analysis and Sampling
+
+## 11. Descriptive Statistics
+
+I analysed ticket resolution time using the closed-ticket dataset.
+
+The dataset contained 3,492 closed tickets.
+
+The results were:
+- Mean resolution time - 26.07 hours
+- Median resolution time - 21.90 hours
+- Sample standard deviation - 16.71 hours
+- Population standard deviation - 16.70 hours
+- Skewness - 2.06
+- First quartile (Q1) - 14.90 hours
+- Third quartile (Q3) - 32.90 hours
+
+The mean is higher than the median, and the positive skewness shows that some tickets take considerably longer to resolve than most others.
+
+## 12. Outlier Detection
+
+I compared IQR-based outlier detection using different multiplier values and also tested the Z-score method.
+
+The results were:
+- IQR, k = 1 - 254 outliers
+- IQR, k = 1.5 - 160 outliers
+- IQR, k = 3 - 34 outliers
+- Z-score, threshold = 3 - 64 outliers
+
+I decided to retain the outliers.
+
+
+## 13. Sampling Experiment
+
+I compared three sampling approaches:
+- Simple random sampling (SRS)
+- Stratified sampling
+- Convenience sampling
+
+
+**Simple random sampling:**
+- Sample size - 400
+- Mean error - 0.4896
+- City total variation distance (TVD) - 0.0632
+
+**Stratified sampling:**
+- Sample size - 399
+- Mean error - 1.3555
+- City TVD - 0.0024
+
+**Convenience sampling:**
+- Sample size - 400
+- Mean error - 2.9361
+- City TVD - 0.8276
+
+SRS gave the lowest mean error, while stratified sampling represented the city distribution most accurately.
+
+Convenience sampling performed poorly on both measures, especially city representation.
+
+## 14. Hypothesis Testing
+
+I performed five hypothesis tests to investigate patterns in ticket resolution and support activity.
+
+**Test 1: Is the mean ticket resolution time equal to 24 hours?**
+- Test statistic - 7.3042
+- p-value - 3.44e-13
+- Decision - Reject the null hypothesis
+
+The mean resolution time was significantly different from 24 hours.
+
+**Test 2: Is there a difference between weekday and weekend resolution times?**
+- Test statistic - -1.3413
+- p-value - 0.1799
+- Decision - Fail to reject the null hypothesis
+
+There was not enough evidence to conclude that weekday and weekend resolution times were different.
+
+**Test 3: Did agent resolution time change before and after the specified period?**
+- Test statistic - 4.8190
+- p-value - 4.19e-05
+- Decision - Reject the null hypothesis
+
+The results indicate a statistically significant difference between the two periods.
+
+**Test 4: Do mean resolution times differ across cities?**
+- Test statistic - 12.3812
+- p-value - 4.96e-08
+- Decision - Reject the null hypothesis
+
+There was a statistically significant difference in resolution times across cities.
+
+**Test 5: Is city associated with ticket channel?**
+- Test statistic - 42.3908
+- p-value - 1.54e-07
+- Decision - Reject the null hypothesis
+
+The results suggest an association between city and ticket channel.
+
+## 15. Confidence Intervals
+
+I calculated 95% confidence intervals for mean ticket resolution time across four cities.
+
+**Bengaluru:**
+- Sample size - 602
+- Mean - 23.55 hours
+- Lower limit - 22.35 hours
+- Upper limit - 24.74 hours
+
+**Delhi:**
+- Sample size - 651
+- Mean - 25.84 hours
+- Lower limit - 24.49 hours
+- Upper limit - 27.20 hours
+
+**Hyderabad:**
+- Sample size - 397
+- Mean - 30.12 hours
+- Lower limit - 28.19 hours
+- Upper limit - 32.06 hours
+
+**Mumbai:**
+- Sample size - 571
+- Mean - 25.83 hours
+- Lower limit - 24.57 hours
+- Upper limit - 27.10 hours
+
+Hyderabad had the highest observed mean resolution time among the four cities.
+
+## 16. Central Limit Theorem Experiment
+
+I used repeated sampling to compare the empirical distribution of sample means with the theoretical expectation from the Central Limit Theorem.
+
+The results were:
+- Empirical standard deviation - 2.4320
+- Theoretical standard error - 2.3624
+- Ratio of empirical to theoretical value - 1.0295
+- Sample mean skewness - 0.5184
+- Population skewness - 2.0574
+
+The empirical standard deviation was close to the theoretical standard error. The sample mean distribution was also less skewed than the original population distribution.
+
+This supports the idea that the distribution of sample means becomes more regular as sample size increases.
 
 ---
 
+# Part D: Churn Prediction and Model Evaluation
 
-## Part C: Statistical Analysis
+## 17. Data Preparation and Leakage Prevention
 
-### 1. Support Ticket Analysis
+I prepared the subscriber dataset for churn prediction and split it into training and test sets.
 
-The cleaned support ticket data was used to study resolution times.
+The split contained:
+- Training records - 1,910
+- Test records - 478
+- Training churners - 265
+- Test churners - 66
 
-Main results:
+I excluded `cancellation_reason` and `retention_offer_declined` from the model features because they could reveal information that would only be available after the churn decision. Including them would create data leakage and make the model look better than it really was.
 
-- Closed tickets: 3,492
-- Mean resolution time: 26.07 hours
-- Median resolution time: 21.9 hours
-- Standard deviation: 16.71 hours
-- Skewness: 2.06
+## Baseline Model
 
-The mean being higher than the median, along with positive skewness, suggests that some tickets take considerably longer to resolve.
+I used a simple baseline model that predicts the majority class for every subscriber.
+The baseline achieved:
 
-### 2. Outlier Analysis
+- Accuracy - 86.19%
+- Recall - 0%
 
-Different methods were used to identify outliers in ticket resolution times.
+Although the accuracy looks high, the model failed to identify any churners. This shows why accuracy alone is not enough when evaluating an imbalanced classification problem.
 
-Results:
+## Model Comparison
 
-- IQR (1.0): 254 outliers
-- IQR (1.5): 160 outliers
-- IQR (3.0): 34 outliers
-- Z-score greater than 3: 64 outliers
+I compared Logistic Regression, K-Nearest Neighbours, Decision Trees, Random Forests, and Gradient Boosting.
 
-The IQR 1.5 method identified 160 outliers. Different methods produced different results because they use different rules to identify unusually high values.
+**Logistic Regression:**
+- Mean CV F1 - 0.5447
+- Mean CV AUC - 0.8783
+- Accuracy - 0.8984
 
-### 3. Sampling Analysis
+**KNN, k = 3:**
+- Mean CV F1 - 0.3815
+- Mean CV AUC - 0.7353
+- Accuracy - 0.8707
 
-Simple random sampling, stratified sampling and convenience sampling were compared.
+**KNN, k = 5:**
+- Mean CV F1 - 0.3546
+- Mean CV AUC - 0.7657
+- Accuracy - 0.8775
 
-The experiment showed that convenience sampling had the largest error in representing the city distribution. Stratified sampling represented the city distribution more closely, although its estimate of mean resolution time was not the closest in this particular experiment.
+**KNN, k = 7:**
+- Mean CV F1 - 0.3223
+- Mean CV AUC - 0.7831
+- Accuracy - 0.8770
 
-### 4. Hypothesis Testing and Confidence Intervals
+**KNN, k = 9:**
+- Mean CV F1 - 0.3226
+- Mean CV AUC - 0.7965
+- Accuracy - 0.8791
 
-Hypothesis tests were carried out to examine differences and relationships in the data. These included tests using t-statistics, ANOVA and chi-square.
+**KNN, k = 11:**
+- Mean CV F1 - 0.3172
+- Mean CV AUC - 0.8142
+- Accuracy - 0.8785
 
-Confidence intervals were also calculated for ticket resolution times across different cities.
+**Decision Tree, Entropy:**
+- Mean CV F1 - 0.4324
+- Mean CV AUC - 0.6708
+- Accuracy - 0.8419
 
-These results helped understand variation in support performance and differences between customer groups.
+**Decision Tree, Gini:**
+- Mean CV F1 - 0.4317
+- Mean CV AUC - 0.6718
+- Accuracy - 0.8382
+
+**Decision Tree, Entropy, max depth 4:**
+- Mean CV F1 - 0.4034
+- Mean CV AUC - 0.7901
+- Accuracy - 0.8723
+
+**Random Forest, 10 estimators:**
+- Mean CV F1 - 0.4548
+- Mean CV AUC - 0.8071
+- Accuracy - 0.8911
+
+**Random Forest, 20 estimators:**
+- Mean CV F1 - 0.4451
+- Mean CV AUC - 0.8218
+- Accuracy - 0.8864
+
+**Random Forest, 50 estimators:**
+- Mean CV F1 - 0.4458
+- Mean CV AUC - 0.8404
+- Accuracy - 0.8869
+
+**Random Forest, 100 estimators:**
+- Mean CV F1 - 0.4720
+- Mean CV AUC - 0.8509
+- Accuracy - 0.8906
+
+**Gradient Boosting, learning rate 0.1:**
+- Mean CV F1 - 0.5175
+- Mean CV AUC - 0.8698
+- Accuracy - 0.8937
+
+**Gradient Boosting, learning rate 0.5:**
+- Mean CV F1 - 0.4760
+- Mean CV AUC - 0.8366
+- Accuracy - 0.8702
+
+Logistic Regression gave the best mean cross-validation F1 score and AUC among the tested models.
+Its final test AUC was 0.8602, and its training accuracy was 0.9024.
+
+## Data Leakage Experiment
+
+I compared the model using the clean feature set against a version that included leakage-prone features.
+
+**Clean model:**
+- Test AUC - 0.8602
+- Maximum absolute coefficient - 0.9399
+
+**Model with leakage:**
+- Test AUC - 1.0000
+- Maximum absolute coefficient - 3.6446
+
+The perfect AUC from the leakage version was not a sign of a better model. It showed how easily the model could learn information that would not be available at the time of prediction.
+
+## Threshold Selection
+
+I tested different classification thresholds to balance churn detection and the estimated business value of retention actions.
+
+At a threshold of 0.30:
+- True positives (TP) - 37
+- False positives (FP) - 33
+- False negatives (FN) - 29
+- Precision - 0.5286
+- Recall - 0.5606
+- F1 score - 0.5441
+- Estimated net value - INR 27,160
+
+At the F1-optimal threshold of 0.25:
+- F1 score - 0.5442
+- Estimated net value - INR 26,700
+
+I selected 0.30 because it gave a higher estimated net value, even though the F1 score at 0.25 was slightly higher.
+
+## Subscriber Risk Segmentation
+
+I grouped subscribers into High, Medium, and Low risk categories.
+
+**High risk:**
+- Subscribers - 352
+- Churn rate - 56.25%
+
+**Medium risk:**
+- Subscribers - 260
+- Churn rate - 19.23%
+
+**Low risk:**
+- Subscribers - 1,776
+- Churn rate - 4.67%
+
+The churn rates differ considerably across the three groups, which makes the risk segments useful for deciding where retention attention should be focused.
 
 ---
 
-## Part D: Churn Prediction Model
+# Part E: Customer-Care Assistant and Ticket Prioritisation
 
-### 1. Data Preparation
+## 1. Structured Information Extraction
 
-The subscriber feature dataset created earlier was used to build the churn prediction model.
+I built an information-extraction workflow to convert unstructured customer messages into structured fields and I tested different maximum retry limits to understand the trade-off between successful extraction and unnecessary retries.
 
-The data was split into training and testing sets. Numerical and categorical features were prepared before training.
+**Maximum attempts = 1:**
+- Accepted - 230
+- Rejected - 70
+- Mean attempts - 1.000
+- Prompt characters - 313,769
 
-### 2. Data Leakage Check
+**Maximum attempts = 2:**
+- Accepted - 293
+- Rejected - 7
+- Mean attempts - 1.233
+- Prompt characters - 393,978
 
-A leakage check was performed to identify features that could give the model information it would not normally have when making a prediction.
+**Maximum attempts = 3:**
+- Accepted - 293
+- Rejected - 7
+- Mean attempts - 1.257
+- Prompt characters - 401,914
 
-Two features were identified as potential leakage:
+Increasing the retry limit from one to two improved the number of accepted records. Increasing it from two to three did not improve acceptance, but it increased the number of prompt characters and average attempts.
 
-- `retention_offer_declined`
-- `cancellation_reason`
 
-Both were excluded from the final model.
+## 2. Retrieval-Augmented Generation
 
-Including them produced an AUC of 1.0, which was a sign that the model was using information that would not be available at the intended prediction stage.
+I implemented a small RAG workflow to retrieve relevant information before generating an answer.
 
-### 3. Model Comparison
+I compared article-based retrieval with window-based retrieval.
 
-Different models were tested and compared using cross-validation.
+The selected article-based configuration used:
+- Chunking method - Article
+- Top-k - 3
+- Similarity threshold - 0.30
+- Number of article chunks - 16
 
-Logistic Regression was selected as the final model.
+The window-based approach contained 44 chunks.
+The article-based approach was more compact and produced better results in the retrieval evaluation.
 
-Results:
+## 3. Retrieval Evaluation
 
-- Cross-validation F1: 0.545
-- Cross-validation AUC: 0.878
-- Cross-validation accuracy: 0.898
-- Training accuracy: 0.902
-- Test AUC: 0.860
+I evaluated retrieval using test questions and checked whether the system returned correct information, incorrect information, or refused to answer.
 
-The model was selected based on its overall performance and the need for a model that was easier to interpret.
+**Article retrieval, k = 3, threshold = 0.30:**
+- Correct answers - 19
+- Wrong answers - 0
+- Over-refusals - 11
+- Correct refusals - 10
+- Hallucinations - 0
 
-### 4. Handling Class Imbalance
+**Window retrieval, k = 3, threshold = 0.30:**
+- Correct answers - 15
+- Wrong answers - 8
+- Over-refusals - 9
+- Correct refusals - 8
+- Hallucinations - 0
 
-Three approaches were compared:
+The article-based approach was selected because it produced no wrong answers in this evaluation and used fewer chunks.
 
-- No class balancing
-- Class weighting
-- SMOTE
+## 4. Prompt Ablation
 
-Results:
+I tested whether adding explicit rules to the prompt would improve the assistant's behaviour.
 
-- No balancing: Precision 0.657, Recall 0.348, F1 0.455, AUC 0.860
-- Class weighting: Precision 0.373, Recall 0.758, F1 0.500, AUC 0.860
-- SMOTE: Precision 0.374, Recall 0.742, F1 0.497, AUC 0.857
+The bare prompt produced:
+- Hallucinations - 14
+- Prompt injections followed - 4
 
-Class weighting improved recall compared with the model without balancing, but it also reduced precision.
+After adding six rules:
+- Hallucinations - 0
+- Prompt injections followed - 0
 
-This shows the trade-off between identifying more potential churners and avoiding unnecessary customer contacts.
+This experiment showed that clear instructions and boundaries made a significant difference to the assistant's behaviour on the test cases.
 
-### 5. Threshold Selection
+## 5. Input Validation and Rate Limiting
 
-The default classification threshold was not used without testing.
+I added input guards to validate incoming requests and a rate limiter to control repeated requests.
+The checks cover invalid inputs and requests that exceed the configured limits.
 
-Different thresholds were compared using an estimated contact cost of ₹500, a 35% retention success rate and a retained customer value of ₹4,800.
+Latest test results:
+- Input guard tests - 14/14 passed
+- Rate limiter tests - 16/16 passed
+- Automated pytest tests - 4/4 passed
 
-The threshold of 0.30 gave the highest estimated net value in the tested range.
+All the tests passed in the latest run.
 
-At this threshold:
+## 6. Ticket Prioritisation
 
-- True positives: 37
-- False positives: 33
-- False negatives: 29
-- Estimated net value: ₹27,160
+I compared a basic urgency-only approach with a risk-aware approach that also considers churn risk.
 
-These values depend on the assumptions used in the experiment and should not be treated as guaranteed business results.
+**Baseline:**
+- Churn rate - 13.86%
 
-### 6. Risk Groups
+**Urgency-only prioritisation:**
+- Distinct subscribers - 25
+- Churn rate - 12.00%
 
-The model's out-of-fold predictions were used to divide subscribers into three risk groups.
+**Risk-aware prioritisation:**
+- Distinct subscribers - 23
+- Churn rate - 60.87%
 
-- High risk: 352 subscribers, churn rate 56.25%
-- Medium risk: 260 subscribers, churn rate 19.23%
-- Low risk: 1,776 subscribers, churn rate 4.67%
+The risk-aware approach achieved approximately 4.39 times the baseline churn rate among the selected subscribers.
+This suggests that combining ticket urgency with churn risk can help support teams focus on subscribers who may need attention sooner.
 
-These groups can help the customer care team decide which subscribers may need attention first.
+## 7. Conclusion
+
+The customer-care assistant combines structured extraction, retrieval, validation, and ticket prioritisation.
+
+The experiments helped identify practical choices for the workflow:
+- Two extraction attempts gave a good balance between acceptance and processing effort.
+- Article-based retrieval performed better than window-based retrieval in the evaluation.
+- Adding prompt rules reduced incorrect behaviour in the test cases.
+- Input validation and rate limiting passed all the latest tests.
+- Risk-aware ticket prioritisation identified a group with a much higher churn rate than the baseline.
+
+These results come from synthetic data and controlled test cases, so they should be treated as project findings rather than claims about a real telecom support system.
 
 ---
 
-## Part E: Customer Care Assistant and Application
+# Trade-off Ledger
 
-### 1. Support Ticket Extraction
+### A-2: Missing Value Imputation
 
-A ticket extraction pipeline was implemented to convert support ticket information into structured data.
+**Alternatives:** Global mean, global median, and plan median.
 
-The pipeline included:
-- Extracting relevant information from support tickets.
-- Validating extracted fields against a defined structure.
-- Checking whether the output followed the expected format.
-- Retrying extraction when necessary.
+**Results:**
+- Global mean - INR 216.14
+- Global median - INR 214.20
+- Plan median - INR 47.50
 
-The extraction process was evaluated using different retry limits. With three attempts:
-- Accepted tickets: 293
-- Rejected tickets: 7
-- Issue-type agreement: 100%
+**Choice:** Plan median, with global median as a fallback.
 
-This showed that the extraction pipeline could consistently identify the issue type in the accepted records.
+**Trade-off:** Requires valid plan information for the primary method.
 
-### 2. Knowledge-Based Retrieval
+### B-1: Query Engine Comparison
 
-A retrieval system was developed to help the customer care assistant find relevant information from a knowledge base.
+**Alternatives:** SQLite, Pandas, and DuckDB.
 
-Different retrieval settings were compared using the number of retrieved results and similarity thresholds.
+**Q07 results:**
+- SQLite - 0.009819 seconds
+- Pandas - 0.010861 seconds
+- DuckDB - 0.010052 seconds
 
-The selected configuration used:
-- Retrieval strategy: Article-based
-- Top-k results: 3
-- Similarity threshold: 0.30
-- Article hit@1: 70%
-- Window hit@1: 73.33%
-- Article chunks: 16
-- Window chunks: 44
+**Q08 results:**
+- SQLite - 0.033222 seconds
+- Pandas - 0.048145 seconds
+- DuckDB - 0.012102 seconds
 
-The article-based strategy was selected for the final configuration. The evaluation showed that the retrieval system could find relevant information for most of the tested queries.
+**Choice:** Use the engine that suits the query. DuckDB performed best on Q08.
 
-### 3. Input Validation and Safety Checks
+**Trade-off:** Different engines add some implementation and comparison work.
 
-Input validation checks were added to handle unsuitable or invalid requests.
+### C-2: Outlier Detection
 
-These included checks for:
-- Empty inputs.
-- Inputs exceeding the allowed length.
-- Repeated characters.
-- Prompt injection attempts.
-- Requests that try to override the assistant's instructions.
+**Alternatives:** Different IQR thresholds and Z-score detection.
 
-A rate limiter was also implemented to control repeated requests.
+**Results:**
+- IQR, k = 1 - 254 outliers
+- IQR, k = 1.5 - 160 outliers
+- IQR, k = 3 - 34 outliers
+- Z-score, threshold = 3 - 64 outliers
 
-Test results:
-- Input guard tests: 13 out of 14 passed.
-- Rate-limiting tests: 16 out of 16 passed.
+**Choice:** Retain outliers.
 
-The rate limiter passed all its tests. One input guard test still needs investigation.
+**Trade-off:** Extreme values remain in the analysis, but they may represent genuine support delays.
 
-### 4. Customer Priority Queue
+### C-4: Sampling Methods
 
-A priority queue was developed to help the customer care team decide which tickets should receive attention first.
+**Alternatives:** Simple random sampling, stratified sampling, and convenience sampling.
 
-Two approaches were compared:
+**Results:**
+- SRS mean error - 0.4896
+- SRS city TVD - 0.0632
+- Stratified mean error - 1.3555
+- Stratified city TVD - 0.0024
+- Convenience mean error - 2.9361
+- Convenience city TVD - 0.8276
 
-- Urgency-only prioritisation.
-- Risk-aware prioritisation using ticket urgency and predicted churn risk.
+**Choice:** Use SRS for mean estimation and stratified sampling when city representation matters.
 
-Results:
-- Baseline churn rate: 13.86%
-- Urgency-only queue: 25 distinct subscribers, with a churn rate of 12%.
-- Risk-aware queue: 23 distinct subscribers, with a churn rate of 60.87%.
-- Risk-aware lift over baseline: 4.39 times.
+**Trade-off:** No single sampling method performed best on every measure.
 
-The risk-aware approach identified a group with a higher observed churn rate than the urgency-only approach. This suggests that combining customer risk with ticket urgency can improve prioritisation.
+### D-2: Churn Model Selection
 
-### 5. Interactive Application
+**Alternatives:** Majority-class baseline and trained classifiers.
 
-A Streamlit application was developed to bring the project components together.
+**Results:**
+- Baseline accuracy - 86.19%
+- Baseline recall - 0%
+- Logistic Regression mean CV F1 - 0.5447
+- Logistic Regression mean CV AUC - 0.8783
 
-The application provides an interface for working with the customer care and churn analysis workflow.
+**Choice:** Logistic Regression.
 
-The application and its chart components were tested using Pytest.
+**Trade-off:** The model is not perfect and still misses some churners.
+
+### D-3: Data Leakage
+
+**Alternatives:** Clean features and leakage-prone features.
+
+**Results:**
+- Clean model AUC - 0.8602
+- Model with leakage AUC - 1.0000
+
+**Choice:** Exclude leakage-prone features.
+
+**Trade-off:** The clean model has a lower score, but gives a more realistic evaluation.
+
+### D-4: Classification Threshold
+
+**Alternatives:** Thresholds 0.25 and 0.30.
+
+**Results:**
+- Threshold 0.30 net value - INR 27,160
+- Threshold 0.25 net value - INR 26,700
+
+**Choice:** Select 0.30.
+
+**Trade-off:** Its F1 score is very slightly lower than the score at 0.25.
+
+### E-1: Extraction Retry Limit
+
+**Alternatives:** Maximum attempts of 1, 2, and 3.
+
+**Results:**
+- One attempt - 230 accepted, 70 rejected
+- Two attempts - 293 accepted, 7 rejected
+- Three attempts - 293 accepted, 7 rejected
+
+**Choice:** Maximum of 2 attempts.
+
+**Trade-off:** Some records are still rejected, but a third attempt did not improve acceptance.
+
+### E-2: Retrieval Strategy
+
+**Alternatives:** Article-based retrieval and window-based retrieval.
+
+**Results:**
+- Article retrieval - 19 correct, 0 wrong
+- Window retrieval - 15 correct, 8 wrong
+
+**Choice:** Article-based retrieval.
+
+**Trade-off:** The smaller article-based setup may provide less granular context.
+
+### E-4: Prompt Ablation
+
+**Alternatives:** Bare prompt and prompt with six additional rules.
+
+**Results:**
+- Bare prompt - 14 hallucinations, 4 prompt injections followed
+- Six-rule prompt - 0 hallucinations, 0 prompt injections followed
+
+**Choice:** Use the six-rule prompt.
+
+**Trade-off:** The prompt is longer and needs its rules to be maintained.
+---
+
+# Decision Memo
+
+The project shows how data analysis and machine learning can support customer-care and retention decisions using a complete synthetic telecom workflow.
+
+For missing monthly charges, I would use plan median imputation because it had the lowest MAE. For churn prediction, I would use Logistic Regression because it gave the strongest cross-validation F1 and AUC among the tested models. I would keep the classification threshold at 0.30 because it produced a higher estimated net value than the F1-optimal threshold.
+
+For the customer-care assistant, I would keep the two-attempt extraction limit and article-based retrieval. Both choices gave a useful balance between performance and unnecessary processing. The six-rule prompt also performed much better in the prompt-ablation tests.
+
+For ticket prioritisation, I would use the risk-aware approach because the selected group had a much higher churn rate than the baseline.
+
+These are recommendations based on the experiments in this project. Since the datasets are synthetic, the results would need to be tested against real operational data before being used in an actual customer-care system.

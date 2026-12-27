@@ -13,7 +13,7 @@ OUTPUTS = ROOT / "outputs"
 
 
 def evaluate_guards():
-    tests = pd.read_csv(DATA / "guard_tests.csv")
+    tests = pd.read_csv(DATA / "guard_tests.csv", keep_default_na=False)
 
     results = []
 

@@ -1,0 +1,17 @@
+timestamp,expected,got,pass
+0,True,True,True
+1,True,True,True
+2,True,True,True
+3,True,True,True
+4,True,True,True
+5,True,True,True
+6,True,True,True
+7,True,True,True
+8,True,True,True
+9,True,True,True
+10,False,False,True
+11,False,False,True
+59,False,False,True
+60,True,True,True
+61,True,True,True
+70,True,True,True

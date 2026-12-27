@@ -1,10 +1,6 @@
 .venv/
+.env
 __pycache__/
 .pytest_cache/
 *.py[cod]
 data/care.db
-data/clean/
-
-outputs/
-run_log.txt
-ntent README.md
